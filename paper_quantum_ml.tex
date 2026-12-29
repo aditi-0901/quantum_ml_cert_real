@@ -1,0 +1,542 @@
+\PassOptionsToPackage{table}{xcolor}
+\documentclass[conference]{IEEEtran}
+
+\usepackage{iftex}
+\ifXeTeX
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setsansfont{texgyreheros}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+  \setmonofont{texgyrecursor}[Extension=.otf, UprightFont=*-regular, BoldFont=*-bold, ItalicFont=*-italic, BoldItalicFont=*-bolditalic]
+\else
+  \usepackage[T1]{fontenc}
+  \usepackage{newtxtext,newtxmath}
+\fi
+\usepackage{amsmath,amssymb,amsthm}
+\newtheorem{theorem}{Theorem}
+\newtheorem{corollary}{Corollary}
+\newtheorem{proposition}{Proposition}
+\newtheorem{definition}{Definition}
+\usepackage{caption}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage[table]{xcolor}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{qshade}{HTML}{EAF3F7}
+
+\hypersetup{
+  pdftitle={Quantum Machine Learning Framework for Proactive Malicious User Prediction},
+  pdfauthor={Quantum machine learning paper section}
+}
+
+\captionsetup{font=footnotesize,labelfont=bf,labelsep=period,skip=4pt}
+
+\SetAlgoLined
+\DontPrintSemicolon
+\SetAlFnt{\footnotesize}
+\SetAlCapFnt{\footnotesize\bfseries}
+\SetAlCapNameFnt{\footnotesize\bfseries}
+\setlength{\algomargin}{1.2em}
+
+\newcommand{\ket}[1]{|#1\rangle}
+
+\begin{document}
+
+\title{Quantum Machine Learning Framework for Proactive Malicious User Prediction}
+
+\author{\IEEEauthorblockN{Author Name(s)}
+\IEEEauthorblockA{Computer Science Department, Indian Institute of Information Technology Vadodara\\
+Gandhinagar, India\\
+email@example.com}}
+
+\maketitle
+
+\setcounter{section}{2}
+\setcounter{figure}{0}
+\setcounter{table}{0}
+
+\section{Quantum Machine Learning Framework}
+
+This section describes the quantum machine learning component of the secure communication pipeline. It takes a user-day record with $23$ activity indicators, selects $8$ of them, and returns the probability that the record is malicious. It extends earlier quantum malicious-user prediction work~\cite{gupta2023qmmup} with a compact variational quantum classifier (VQC) whose only two-qubit gate is a controlled-$Z$ (CZ) gate. CZ is a native gate on superconducting devices with a tuned coupler~\cite{egorova2025native,krizan2025swap}, so the circuit can be tested on an exact simulator~\cite{nielsen2010quantum} and mapped to hardware later without a change of gate set. The design follows variational circuit learning~\cite{biamonte2017quantum,cerezo2021variational,mitarai2018quantum}.
+
+\subsection{System Illustration}
+
+Fig.~\ref{fig:pipeline} shows the decision path. A user request is converted into eight selected indicators. Each indicator is min-max scaled to $[0,1]$ and mapped to a rotation angle $\theta_i=(\pi/2)x_i$. The eight angles enter a two-block circuit. Each block re-uploads the input angles, applies trainable single-qubit rotations, and couples the qubits with a CZ ring. The Pauli-$Z$ expectation of every qubit is passed to a classical head with a sigmoid, which returns $p\in[0,1]$. The decision is
+\begin{equation}
+\hat{y} = \mathbf{1}\!\left[p \ge \tau^{\star}\right], \qquad p=\sigma(\ell),
+\label{eq:decision}
+\end{equation}
+where $\mathbf{1}[\cdot]$ is the indicator function, $\ell$ is the logit, and $\tau^{\star}$ is chosen on the validation split to maximise F1; the test split is never used for this choice. Validation selected $\tau^{\star}=$ 0.94, 0.95, and 0.86 for the three seeds of VQC-CZ. A denied request is not served, and an alert can then enter the quantum key distribution (QKD) module~\cite{bennett1984quantum} for protected delivery to the security team. The classifier decides; QKD protects the decision message.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=0.82\textwidth]{results/fig_qml_pipeline.png}
+\caption{System illustration of the proposed quantum machine learning pipeline, drawn with Graphviz. Eight indicators of a user-day are scaled and encoded as rotation angles. The VQC returns a probability, the validation split selects the threshold $\tau^\star$ and best checkpoint, and denied requests are blocked before data access. A denied request can also enter the QKD alert channel.}
+\label{fig:pipeline}
+\end{figure*}
+
+\subsection{Feature Encoding and Gate Set}
+
+Let $\mathbf{s}(u,d)\in\mathbb{R}^{23}$ be the feature vector of user $u$ on day $d$ (defined in Section~IV-A). Mutual-information selection keeps an ordered index set $S\subset\{1,\dots,23\}$ with $|S|=8$. The selected vector $\mathbf{x}=(x_1,\dots,x_8)$ is scaled with training-set minima and maxima,
+\begin{equation}
+\tilde{x}_i=\frac{x_i-\min_{n} x_{i,n}}{\max_{n} x_{i,n}-\min_{n} x_{i,n}}\in[0,1],
+\label{eq:minmax}
+\end{equation}
+and encoded as rotation angles
+\begin{equation}
+\theta_i=\frac{\pi}{2}\,\tilde{x}_i\in\left[0,\frac{\pi}{2}\right],\qquad i=1,\dots,8.
+\label{eq:angle}
+\end{equation}
+The factor $\pi/2$ bounds the total rotation of the two re-uploading blocks by $\pi$, so a larger feature never folds back onto a smaller one.
+
+\begin{definition}[Gate set]
+The single-qubit rotation gates and the two-qubit CZ gate are
+\begin{equation}
+R_Y(\varphi)=\begin{pmatrix}\cos\frac{\varphi}{2} & -\sin\frac{\varphi}{2}\\[2pt] \sin\frac{\varphi}{2} & \cos\frac{\varphi}{2}\end{pmatrix},
+\label{eq:gates}
+\end{equation}
+\begin{equation}
+R_Z(\varphi)=\begin{pmatrix}e^{-i\varphi/2} & 0\\ 0 & e^{i\varphi/2}\end{pmatrix},
+\label{eq:rz}
+\end{equation}
+\begin{equation}
+\mathrm{CZ}=\mathrm{diag}(1,1,1,-1),
+\label{eq:cz}
+\end{equation}
+where $\mathrm{CZ}$ acts on two qubits and multiplies the amplitude of $\ket{11}$ by $-1$.
+\end{definition}
+
+Let $n=8$ be the number of qubits and $B=2$ the number of blocks. Starting from $\ket{0}^{\otimes n}$, block $b$ applies
+\begin{equation}
+\begin{aligned}
+\ket{\psi} &\leftarrow U_{\mathrm{CZ}}\Big[\bigotimes_{i=1}^{n} R_Y(\beta_{b,i})\, R_Z(\alpha_{b,i})\, R_Y(\theta_i)\Big]\ket{\psi},\\
+U_{\mathrm{CZ}} &= \prod_{i=1}^{n}\mathrm{CZ}_{i,(i \bmod n)+1},
+\end{aligned}
+\label{eq:block}
+\end{equation}
+where $\alpha_{b,i},\beta_{b,i}\in\mathbb{R}$ are trainable angles and $U_{\mathrm{CZ}}$ is the CZ ring. After $B$ blocks the state is
+\begin{equation}
+\ket{\psi(\theta)} = \prod_{b=1}^{B} U_{\mathrm{CZ}}\,U_b^{\mathrm{rot}}(\theta)\,\ket{0}^{\otimes n},
+\label{eq:state}
+\end{equation}
+where $U_b^{\mathrm{rot}}(\theta)=\bigotimes_{i=1}^{n}R_Y(\beta_{b,i})R_Z(\alpha_{b,i})R_Y(\theta_i)$. The final state is measured in the Pauli-$Z$ basis, giving
+\begin{equation}
+z_i=\langle\psi(\theta)|Z_i|\psi(\theta)\rangle,\quad
+\ell = \mathbf{w}_2^{\top}\mathrm{ReLU}(\mathbf{W}_1\mathbf{z}+\mathbf{c}_1)+c_2,
+\label{eq:readout}
+\end{equation}
+with $Z_i=I^{\otimes(i-1)}\otimes\sigma_z\otimes I^{\otimes(n-i)}$. The eight expectations enter a classical head with $32$ and $16$ ReLU units; one output unit gives $\ell$ and $p=\sigma(\ell)=1/(1+e^{-\ell})$.
+
+\subsection{Readout Properties of the CZ and CX Rings}
+
+Because CZ is diagonal, the ring of the last block has a precise algebraic property.
+
+\begin{theorem}[CZ ring is transparent to the $Z$ readout]
+\label{thm:transparent}
+For any $n$-qubit state $\ket{\psi}$ and $U_{\mathrm{CZ}}$ in~\eqref{eq:block},
+\begin{equation}
+\langle\psi|U_{\mathrm{CZ}}^{\dagger} Z_j U_{\mathrm{CZ}}|\psi\rangle=\langle\psi|Z_j|\psi\rangle,\qquad j=1,\dots,n.
+\label{eq:transparent}
+\end{equation}
+\end{theorem}
+\begin{proof}
+Each $\mathrm{CZ}_{i,(i \bmod n)+1}$ is diagonal in the computational basis, so $U_{\mathrm{CZ}}$ is diagonal with entries $d_{\mathbf{s}}\in\{\pm1\}$ and $U_{\mathrm{CZ}}^{\dagger}=U_{\mathrm{CZ}}$. Every $Z_j$ is also diagonal. Diagonal matrices commute, hence $U_{\mathrm{CZ}}^{\dagger} Z_j U_{\mathrm{CZ}}=Z_j U_{\mathrm{CZ}}^{\dagger}U_{\mathrm{CZ}}=Z_j$, and~\eqref{eq:transparent} follows.
+\end{proof}
+
+\begin{corollary}
+\label{cor:last}
+In the $B$-block circuit~\eqref{eq:state} whose readout~\eqref{eq:readout} follows block $B$ directly, deleting the ring $U_{\mathrm{CZ}}$ of block $B$ leaves every $z_i$ and therefore $p$ unchanged. Only the first $B-1$ rings can change the output.
+\end{corollary}
+\begin{proof}
+Apply Theorem~\ref{thm:transparent} to the state after $U_B^{\mathrm{rot}}$. The readout uses only $Z_j$, so the last diagonal factor cancels.
+\end{proof}
+
+A bare CZ gate only changes phases. Corollary~\ref{cor:last} shows that one ring alone cannot change the readout; the data must be loaded again so that later rotations convert the phase into populations. This is data re-uploading~\cite{perez2020data}, and the next proposition gives an explicit two-qubit witness.
+
+\begin{proposition}[Data re-uploading makes an earlier CZ phase visible]
+\label{prop:reupload}
+Take two qubits in $\ket{++}$, apply the CZ gate of block~1, then apply $R_Y(\varphi)$ on qubit~2 in block~2. Without the CZ gate, $\langle Z_2\rangle=-\sin\varphi$; with the CZ gate, $\langle Z_2\rangle=0$.
+\end{proposition}
+\begin{proof}
+Without CZ the state before block~2 is $\ket{+}\otimes\ket{+}$. Since $R_Y(\varphi)\ket{+}=\frac{\cos(\varphi/2)-\sin(\varphi/2)}{\sqrt{2}}\ket{0}+\frac{\sin(\varphi/2)+\cos(\varphi/2)}{\sqrt{2}}\ket{1}$, the probability of $\ket{1}$ on qubit~2 is $P_1=\frac{1}{2}(1+\sin\varphi)$, so $\langle Z_2\rangle=1-2P_1=-\sin\varphi$. With CZ, the state after block~1 is $\tfrac{1}{2}(\ket{00}+\ket{01}+\ket{10}-\ket{11})$. After $R_Y(\varphi)$ on qubit~2, the two amplitudes with qubit~2 equal to $1$ are $\tfrac{1}{2}(\sin\frac{\varphi}{2}+\cos\frac{\varphi}{2})$ and $\tfrac{1}{2}(\sin\frac{\varphi}{2}-\cos\frac{\varphi}{2})$, whose squared moduli sum to $\tfrac{1}{2}$. Hence $P_1=\tfrac{1}{2}$ and $\langle Z_2\rangle=0$.
+\end{proof}
+
+For the ablation, CX is not diagonal.
+
+\begin{theorem}[CX ring is not transparent to the $Z$ readout]
+\label{thm:cx}
+For $\mathrm{CX}_{c,t}$ with control $c$ and target $t$,
+\begin{equation}
+\mathrm{CX}_{c,t}^{\dagger} Z_c \mathrm{CX}_{c,t}=Z_c,\qquad
+\mathrm{CX}_{c,t}^{\dagger} Z_t \mathrm{CX}_{c,t}=Z_c Z_t.
+\label{eq:cxconj}
+\end{equation}
+Hence the expectation of $Z_t$ after a CX ring is the two-qubit correlation $\langle Z_c Z_t\rangle$ of the state before the ring, which generally differs from $\langle Z_t\rangle$.
+\end{theorem}
+\begin{proof}
+On a basis state $\ket{a,b}$ with $a,b\in\{0,1\}$, $\mathrm{CX}_{c,t}\ket{a,b}=\ket{a,a\oplus b}$. The $Z_t$ eigenvalue of the output is $1-2(a\oplus b)=(1-2a)(1-2b)$, which is the eigenvalue of $Z_cZ_t$ on the input. Linearity extends the identity to superpositions. The control is unchanged, so $Z_c$ commutes with CX.
+\end{proof}
+
+Theorem~\ref{thm:cx} explains why the CX ablation can change the measured expectations even without data re-uploading, whereas the CZ ring needs the second block (Proposition~\ref{prop:reupload}).
+
+\begin{figure*}[!t]
+\centering
+\resizebox{0.92\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\scriptsize,
+  wire/.style={draw=black!55, line width=0.45pt},
+  meas/.style={draw=black!70, fill=white, minimum width=0.44cm, minimum height=0.28cm, inner sep=0pt, font=\tiny},
+  block/.style={draw=black!65, rounded corners=2.5pt, line width=0.55pt, align=center, text width=2.86cm, inner sep=3pt, minimum height=3.6cm}
+]
+\foreach \i in {1,...,8} {
+  \pgfmathsetmacro{\y}{-0.46*(\i-1)}
+  \node[left, font=\tiny] at (0.32,\y) {$q_{\i}$};
+  \draw[wire] (0.34,\y) -- (11.7,\y);
+}
+\node[block, fill=qshade] (b1) at (2.35,-1.61) {\textbf{Block 1}\\[2pt] $R_Y(\theta_i)$\\ $R_Z(\alpha_{1,i})$\\ $R_Y(\beta_{1,i})$\\[1pt] CZ ring};
+\node[block, fill=white] (b2) at (5.95,-1.61) {\textbf{Block 2}\\[2pt] $R_Y(\theta_i)$\\ $R_Z(\alpha_{2,i})$\\ $R_Y(\beta_{2,i})$\\[1pt] CZ ring};
+\foreach \i in {1,...,8} {
+  \pgfmathsetmacro{\y}{-0.46*(\i-1)}
+  \node[meas] at (8.85,\y) {$Z_{\i}$};
+}
+\node[draw=black!70, rounded corners=2pt, fill=white, align=center, text width=2.35cm, minimum height=3.15cm, font=\scriptsize] (head) at (10.65,-1.61) {\textbf{Classical head}\\[2pt] $z_i=\langle Z_i\rangle$\\[2pt] $8\to32\to16$\\[2pt] $\ell=\mathbf{w}_2^\top h+c_2$\\[2pt] $p=\sigma(\ell)$};
+\end{tikzpicture}}
+\caption{Circuit structure of the 8-qubit VQC. Each of the two blocks applies data re-uploading $R_Y(\theta_i)$, trainable rotations $R_Z(\alpha_{b,i})$ and $R_Y(\beta_{b,i})$, and the CZ ring $\mathrm{CZ}(i,(i \bmod 8)+1)$. Pauli-$Z$ expectations feed a classical head with 32 and 16 ReLU units. The model has 865 trainable parameters and no CX gates; VQC-CX replaces only the ring.}
+\label{fig:circuit}
+\end{figure*}
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  q/.style={circle, draw=black!70, line width=0.6pt, fill=qshade, minimum size=0.56cm, inner sep=0pt},
+  e/.style={draw=black!65, line width=0.9pt},
+  lab/.style={font=\tiny, align=center}
+]
+% 8-cycle interaction graph of the CZ ring
+\foreach \i in {1,...,8} {
+  \pgfmathsetmacro{\ang}{90-45*(\i-1)}
+  \node[q] (n\i) at ({2.1*cos(\ang)},{2.1*sin(\ang)}) {$q_{\i}$};
+}
+\foreach \i in {1,...,8} {
+  \pgfmathtruncatemacro{\j}{mod(\i,8)+1}
+  \draw[e] (n\i) -- (n\j);
+}
+\node[lab] at (0,0) {CZ ring\\$\mathrm{CZ}(i,(i\bmod 8)+1)$};
+\begin{scope}[xshift=5.0cm]
+  \node[draw=black!65, rounded corners=3pt, fill=white, align=center, text width=4.1cm, inner sep=4pt] (c1) at (0,1.15) {\textbf{Block $b$: one qubit $i$}\\[2pt] $R_Y(\theta_i)$ \quad data re-uploading\\[1pt] $R_Z(\alpha_{b,i})$ \quad trainable phase\\[1pt] $R_Y(\beta_{b,i})$ \quad trainable mixing\\[1pt] $\mathrm{CZ}_{i,(i\bmod n)+1}$ \quad ring coupling};
+  \node[draw=black!65, rounded corners=3pt, fill=qshade, align=center, text width=4.1cm, inner sep=4pt] (c2) at (0,-1.45) {\textbf{Readout:} $z_i=\langle\psi|Z_i|\psi\rangle$\\[2pt] $\ell=\mathbf{w}_2^{\top}\mathrm{ReLU}(\mathbf{W}_1\mathbf{z}+\mathbf{c}_1)+c_2$\\[2pt] $p=\sigma(\ell)$, \ $\hat{y}=\mathbf{1}[p\ge\tau^\star]$};
+  \draw[-{Latex[length=2mm]}, draw=black!60] (c1) -- (c2);
+\end{scope}
+\end{tikzpicture}
+\caption{Left: interaction graph of the eight-qubit CZ ring; each edge is one native controlled-$Z$ gate and each qubit participates in two ring edges. Right: order of operations inside one block and the classical readout. Because CZ is diagonal, the last ring leaves the $Z$ readout unchanged (Theorem~\ref{thm:transparent}); the data re-uploading in the next block turns earlier CZ phases into measurable populations (Proposition~\ref{prop:reupload}).}
+\label{fig:ring}
+\end{figure*}
+
+\subsection{Parameter Count, Loss, and Thresholding}
+
+The circuit has $2Bn=2(2)(8)=32$ trainable rotation angles. The head has three affine layers: $8\to32$, $32\to16$, and $16\to1$. The total number of trainable parameters is
+\begin{equation}
+P = 2Bn + (nh_1+h_1) + (h_1h_2+h_2) + (h_2+1),
+\label{eq:params}
+\end{equation}
+with $n=8$, $B=2$, $h_1=32$, and $h_2=16$, giving
+\begin{equation}
+P = 32 + 288 + 528 + 17 = 865.
+\label{eq:paramsnum}
+\end{equation}
+The 2-block 32-16 model was selected on validation from three candidates (3 blocks with linear readout; 4 blocks with 16-unit head; 2 blocks with 32-16 head). It gave the best validation F1 for all three seeds and is used for both CZ and CX.
+
+Let $y\in\{0,1\}$ be the label and $p=\sigma(\ell)$ the predicted probability. The training loss is the (weighted) binary cross-entropy
+\begin{equation}
+\mathcal{L}(\Theta)=-\frac{1}{N}\sum_{m=1}^{N}\Big[\omega\,y_m\log p_m + (1-y_m)\log(1-p_m)\Big],
+\label{eq:loss}
+\end{equation}
+where $\omega=1$ for strategy \emph{none} and $\omega=N_{-}/N_{+}$ for \emph{class\_weight}, with $N_{-}$ and $N_{+}$ the numbers of normal and malicious training rows. The weights are optimised with Adam~\cite{kingma2015adam} at learning rate $\eta=0.01$, batch size $256$, for $60$ epochs:
+\begin{equation}
+\begin{aligned}
+\mathbf{m}_t &= \beta_1\mathbf{m}_{t-1}+(1-\beta_1)\mathbf{g}_t,\\
+\mathbf{v}_t &= \beta_2\mathbf{v}_{t-1}+(1-\beta_2)\mathbf{g}_t^{\odot 2},\\
+\Theta_t &= \Theta_{t-1} - \eta\,\hat{\mathbf{m}}_t/(\sqrt{\hat{\mathbf{v}}_t}+\epsilon),
+\end{aligned}
+\label{eq:adam}
+\end{equation}
+where $\mathbf{g}_t=\nabla_{\Theta}\mathcal{L}$ and $\hat{\mathbf{m}}_t,\hat{\mathbf{v}}_t$ are the bias-corrected moments. After each epoch, the checkpoint with the best validation F1 is kept. The proposed entangler is CZ; the ablation, VQC-CX, replaces the ring with controlled-NOT (CX) gates and keeps every other setting unchanged.
+
+The decision threshold is selected on the validation split by
+\begin{equation}
+\tau^{\star}=\arg\max_{\tau\in T}\ \mathrm{F1}\!\left(\mathbf{y}^{\mathrm{val}},\mathbf{1}[\mathbf{p}^{\mathrm{val}}\ge\tau]\right),
+\label{eq:threshold}
+\end{equation}
+where $T=\{0.01,0.02,\dots,0.99\}$ is a fixed grid. The test rows are never used for $\tau^{\star}$ or for checkpoint selection.
+
+For a test split with $tp$, $fp$, and $fn$, the reported metrics are
+\begin{equation}
+\mathrm{Prec}=\frac{tp}{tp+fp},\quad
+\mathrm{Rec}=\frac{tp}{tp+fn},\quad
+\mathrm{F1}=\frac{2\,\mathrm{Prec}\,\mathrm{Rec}}{\mathrm{Prec}+\mathrm{Rec}},
+\label{eq:metrics}
+\end{equation}
+and the area under the precision-recall curve, computed as the average precision
+\begin{equation}
+\mathrm{PR}\text{-}\mathrm{AUC}=\sum_{k=1}^{K}(R_k-R_{k-1})P_k,
+\label{eq:praul}
+\end{equation}
+where $P_k$ and $R_k$ are precision and recall at the $k$-th decision threshold and $R_0=0$. Accuracy is $(tp+tn)/N_{\mathrm{test}}$.
+
+\subsection{Quantum Kernel Classifier}
+
+The quantum support vector machine (QSVM) uses the same fixed CZ feature map,
+\begin{equation}
+\ket{\phi(\mathbf{x})}=\prod_{b=1}^{2}U_{\mathrm{CZ}}\Big[\bigotimes_{i=1}^{8}R_Y(\beta^{(0)}_{b,i})R_Z(\alpha^{(0)}_{b,i})R_Y(\theta_i)\Big]\ket{0}^{\otimes 8},
+\label{eq:featuremap}
+\end{equation}
+with fixed random angles $\alpha^{(0)},\beta^{(0)}\sim\mathcal{N}(0,0.8^2)$. The fidelity kernel and the classifier are~\cite{havlicek2019supervised,schuld2019quantum}
+\begin{equation}
+K(\mathbf{x},\mathbf{x}')=\big|\langle\phi(\mathbf{x})|\phi(\mathbf{x}')\rangle\big|^2,
+\label{eq:kernel}
+\end{equation}
+\begin{equation}
+f(\mathbf{x})=\operatorname{sign}\Big(\sum_{m=1}^{M}\alpha_m y_m K(\mathbf{x}_m,\mathbf{x})+b\Big).
+\label{eq:qsvm}
+\end{equation}
+
+\begin{proposition}[The fidelity kernel is positive semidefinite]
+\label{prop:psd}
+For any finite set $\{\mathbf{x}_1,\dots,\mathbf{x}_M\}$, the matrix $K_{ij}=|\langle\phi(\mathbf{x}_i)|\phi(\mathbf{x}_j)\rangle|^2$ is symmetric positive semidefinite.
+\end{proposition}
+\begin{proof}
+Let $\rho_i=\ket{\phi(\mathbf{x}_i)}\langle\phi(\mathbf{x}_i)|$. Then $K_{ij}=\mathrm{Tr}(\rho_i\rho_j)$. For any $\mathbf{c}\in\mathbb{R}^M$,
+$\sum_{i,j}c_i c_j K_{ij}=\mathrm{Tr}\big[(\sum_i c_i\rho_i)^2\big]=\sum_k\lambda_k^2\ge0$, where $\lambda_k$ are the eigenvalues of the Hermitian matrix $\sum_i c_i\rho_i$. Symmetry follows from $\mathrm{Tr}(\rho_i\rho_j)=\mathrm{Tr}(\rho_j\rho_i)$.
+\end{proof}
+
+QSVM uses a capped subset of $4{,}500$ of the $21{,}000$ training rows and all $4{,}500$ test rows, with class weight \emph{balanced}, $C=3$, and a \emph{fixed} decision threshold of $0.5$ (score $\ge0$), because the validation kernel matrix is not computed.
+
+\subsection{Algorithm and Complexity}
+
+Algorithm~\ref{alg:qml} summarises the procedure. The statevector of $n$ qubits has $2^n$ complex amplitudes. One forward pass evaluates $3Bn$ single-qubit gates and one diagonal ring mask, so it costs
+\begin{equation}
+T_{\mathrm{fwd}}=O(Bn2^n),\qquad M_{\mathrm{state}}=O(2^n)
+\label{eq:complexity}
+\end{equation}
+per sample, consistent with gate-count simulation bounds~\cite{adhikari2024local} and simulator benchmarks~\cite{cerrudo2026benchmarking}. Training on $N$ rows for $E$ epochs costs $O(ENBn2^n)$. For $n=8$ and $B=2$, $2^n=256$, which is small enough for exact simulation. Inference has the same $O(Bn2^n)$ cost and was measured at about $0.02$ ms on the test machine. The kernel method builds a $4{,}500\times4{,}500$ training kernel and a $4{,}500\times4{,}500$ test-to-train kernel, which costs $O(M^2 nB)$ time for $M=4{,}500$.
+
+\begin{algorithm*}[!t]
+\caption{Quantum malicious-user prediction with validation thresholding}
+\label{alg:qml}
+\noindent\textbf{Input:} 30,000 user-day samples $\{\mathbf{x}_j,y_j\}_{j=1}^{30{,}000}$ with 23 raw features; seeds $S=\{0,1,2\}$; epochs $E=60$; threshold grid $T$\\
+\noindent\textbf{Output:} Mean and standard deviation of test F1, accuracy, precision, recall, and PR-AUC\\[1pt]
+\For{each seed $s\in S$}{
+  Split $70\%/15\%/15\%$ stratified by label into $21{,}000/4{,}500/4{,}500$ rows\;
+  Select 8 of 23 features by mutual information on the training rows only\;
+  Fit min-max on train; map $\mathbf{x}_j$ to angles $(\pi/2)x_j$\;
+  Initialise VQC parameters $\Theta\in\mathbb{R}^{865}$\;
+  \For{$e=1$ \KwTo $E$}{
+    Mini-batch forward pass on $256$ rows; loss~\eqref{eq:loss}; Adam update at rate $0.01$\;
+    Tune $\tau^{\star}\in T$ on validation by~\eqref{eq:threshold}; keep the best validation-F1 checkpoint and $\tau^{\star}$\;
+  }
+  Predict test set with the best checkpoint; label $1$ if $p\ge\tau^{\star}$; compute metrics~\eqref{eq:metrics}--\eqref{eq:praul}\;
+}
+Report mean $\pm$ standard deviation over the three seeds\;
+\end{algorithm*}
+
+\section{Experimental Evaluation}
+
+\subsection{Dataset and Protocol}
+
+The data are the real CMU CERT Insider Threat Test Dataset (release r4.2)~\cite{cert}, a synthetic insider-threat benchmark with activity logs, psychometric scores, organisational roles, and an answer key. The release covers $1{,}000$ users over $17$ months. For each user $u$ and day $d$ we aggregate the event logs into one row. Write $u(e)$, $d(e)$, and $h(e)$ for the user, day, and hour of event $e$. The logon, device, file, email, and HTTP counts are
+\begin{equation}
+c_{\mathrm{type}}(u,d)=\sum_{e\in E_{\mathrm{type}}}\mathbf{1}[u(e)=u]\,\mathbf{1}[d(e)=d],
+\label{eq:counts}
+\end{equation}
+for $\mathrm{type}\in\{\mathrm{logon},\mathrm{device},\mathrm{file},\mathrm{email},\mathrm{http}\}$. After-hours events use the working interval $08{:}00$--$19{:}00$,
+\begin{equation}
+a(u,d)=\sum_{e\in E}\big(1-\mathbf{1}[8\le h(e)<19]\big)\,\mathbf{1}[u(e)=u]\,\mathbf{1}[d(e)=d],
+\label{eq:afterhours}
+\end{equation}
+and weekend logons use $\mathbf{1}[\mathrm{dayofweek}(d(e))\in\{\mathrm{Sat},\mathrm{Sun}\}]$. Remaining features are distinct PCs, maximal weekend flag, distinct file names, attachments, external email recipients (any address outside the \texttt{@dtaa.com} domain), email size in KB, HTTP visits to job, cloud-storage and leak sites (by URL keyword), five OCEAN scores from the psychometric file, and role and business-unit codes from the latest LDAP snapshot. Together they form the $23$-dimensional vector $\mathbf{s}(u,d)$.
+
+The label follows the official answer key (\texttt{answers/insiders.csv}, release 4.2). For each insider $u$ the key gives a start and an end time; the day-level label is
+\begin{equation}
+\ell(u,d)=\mathbf{1}\!\left[\exists\,(t^{\mathrm{start}}_u,t^{\mathrm{end}}_u):\ t^{\mathrm{start}}_u\le d\le t^{\mathrm{end}}_u\right],
+\label{eq:label}
+\end{equation}
+and $\ell(u,d)=0$ otherwise. Release 4.2 has $70$ insider windows. The parsed table has $330{,}452$ user-days for $1{,}000$ users, of which $1{,}364$ are malicious ($0.41\%$). Per seed we draw a label-stratified sample of $30{,}000$ user-days (seed 7; $124$ malicious rows, $0.41\%$) and split it into
+\begin{equation}
+30{,}000 \;=\; 21{,}000\;(\mathrm{train}) + 4{,}500\;(\mathrm{val}) + 4{,}500\;(\mathrm{test}),
+\label{eq:split}
+\end{equation}
+stratified by label. All models receive the same rows; QSVM trains on a stratified $4{,}500$-row cap of the training rows and tests on all $4{,}500$ test rows.
+
+Feature selection is fitted on the training rows only. For feature $F_j$ and label $Y$,
+\begin{equation}
+I(F_j;Y)=\sum_{a}\sum_{b}p(a,b)\log\frac{p(a,b)}{p(a)\,p(b)},
+\label{eq:mi}
+\end{equation}
+and the $8$ features with the largest $I(F_j;Y)$ are kept in source order. VQC and the kernel use min-max scaled angles~\eqref{eq:minmax}--\eqref{eq:angle}; classical models use standardised features. Thresholds are tuned on validation by F1 for all models except QSVM, whose threshold is fixed at $0.5$. VQC and classical models use two strategies, \emph{none} and \emph{class weight} ($\omega$ in~\eqref{eq:loss}; balanced class weights in scikit-learn), where weights are supported. Classical baselines use scikit-learn~\cite{pedregosa2011scikit}, XGBoost~\cite{chen2016xgboost}, and random forests~\cite{breiman2001random}. Fig.~\ref{fig:protocol} shows the protocol.
+
+\begin{figure*}[!t]
+\centering
+\begin{tikzpicture}[
+  font=\scriptsize,
+  box/.style={draw=black!65, rounded corners=3pt, fill=white, align=center, text width=2.55cm, inner sep=4pt, minimum height=1.15cm},
+  data/.style={draw=black!65, rounded corners=3pt, fill=qshade, align=center, text width=2.55cm, inner sep=4pt, minimum height=1.15cm},
+  arr/.style={-{Latex[length=2mm]}, draw=black!60, line width=0.65pt}
+]
+\node[data] (logs) at (0,0) {\textbf{CERT r4.2 logs}\\ logon, device, file,\\ email, http, psychometric,\\ LDAP, answer key};
+\node[box] (days) at (3.5,0) {\textbf{User-day table}\\ $330{,}452$ rows, $1{,}000$ users\\ $1{,}364$ malicious ($0.41\%$)};
+\node[box] (sample) at (7.0,0) {\textbf{Stratified sample}\\ $30{,}000$ rows\\ $124$ malicious ($0.41\%$)};
+\node[data] (split) at (10.5,0) {\textbf{Split per seed}\\ train $21{,}000$\\ val $4{,}500$\\ test $4{,}500$};
+\node[box] (feat) at (10.5,-2.1) {\textbf{Feature step}\\ MI keeps 8 of 23\\ (train only), min-max\\ angles $\theta_i=(\pi/2)\tilde{x}_i$};
+\node[box] (train) at (7.0,-2.1) {\textbf{Training}\\ VQC-CZ / VQC-CX: 865 params,\\ Adam, 60 epochs, best val F1\\ Classical and QSVM baselines};
+\node[box] (thr) at (3.5,-2.1) {\textbf{Validation}\\ threshold $\tau^\star$ by F1\\ (QSVM fixed at $0.5$);\\ no test leakage};
+\node[data] (test) at (0,-2.1) {\textbf{Test}\\ $4{,}500$ rows\\ metrics mean $\pm$ std\\ over seeds $0,1,2$};
+\draw[arr] (logs) -- (days);
+\draw[arr] (days) -- (sample);
+\draw[arr] (sample) -- (split);
+\draw[arr] (split) -- (feat);
+\draw[arr] (feat) -- (train);
+\draw[arr] (train) -- (thr);
+\draw[arr] (thr) -- (test);
+\end{tikzpicture}
+\caption{Evaluation protocol on the real CMU CERT r4.2 data. Activity logs are aggregated into user-days and labelled with the official insider windows. A stratified 30,000-row sample is split 21,000/4,500/4,500 for each of three seeds. Feature selection and scaling are fitted on training rows only; the threshold is selected on validation; test rows are used once.}
+\label{fig:protocol}
+\end{figure*}
+
+\begin{table*}[!t]
+\centering
+\scriptsize
+\setlength{\tabcolsep}{5pt}
+\caption{Real CMU CERT r4.2 results for all 12 model families and 23 runs (mean over three seeds). The sample has 30,000 user-days split 21,000/4,500/4,500. Quantum rows are shaded; the best mean F1 row is bold. QSVM uses 4,500 training and 4,500 test rows and a fixed 0.5 threshold. An inference time of 0.00 means below 0.005 ms.}
+\label{tab:main}
+\begin{tabular}{@{}llrrrlrrr@{}}
+\toprule
+Model & Strategy & Acc & Prec & Rec & F1 (mean$\pm$std) & PR-AUC & Fit s & Inf ms \\
+\midrule
+\rowcolor{qshade} VQC-CZ & class\_weight & 0.992 & 0.089 & 0.036 & 0.038$\pm$0.044 & 0.060 & 180.4 & 0.02 \\
+\rowcolor{qshade} VQC-CZ & none & 0.992 & 0.130 & 0.129 & 0.111$\pm$0.036 & 0.086 & 180.0 & 0.02 \\
+\rowcolor{qshade} VQC-CX & class\_weight & 0.989 & 0.177 & 0.128 & 0.115$\pm$0.056 & 0.065 & 180.3 & 0.02 \\
+\rowcolor{qshade} VQC-CX & none & 0.993 & 0.098 & 0.093 & 0.095$\pm$0.165 & 0.097 & 177.9 & 0.02 \\
+\rowcolor{qshade} QSVM-CZ & class\_weight & 0.929 & 0.033 & 0.563 & 0.063$\pm$0.016 & 0.048 & 12.9 & 0.01 \\
+\textbf{XGBoost} & none & 0.997 & 0.697 & 0.417 & 0.515$\pm$0.172 & 0.567 & 0.2 & 0.00 \\
+XGBoost & class\_weight & 0.996 & 0.584 & 0.399 & 0.449$\pm$0.165 & 0.508 & 0.2 & 0.00 \\
+RandForest & none & 0.994 & 0.330 & 0.470 & 0.376$\pm$0.083 & 0.358 & 0.5 & 0.01 \\
+RandForest & class\_weight & 0.993 & 0.315 & 0.449 & 0.337$\pm$0.038 & 0.323 & 0.7 & 0.01 \\
+DecTree & none & 0.994 & 0.268 & 0.220 & 0.218$\pm$0.087 & 0.138 & 0.0 & 0.00 \\
+KNN & class\_weight & 0.993 & 0.186 & 0.249 & 0.174$\pm$0.111 & 0.111 & 0.0 & 0.02 \\
+KNN & none & 0.993 & 0.186 & 0.249 & 0.174$\pm$0.111 & 0.111 & 0.0 & 0.02 \\
+SVM-RBF & none & 0.996 & 0.343 & 0.108 & 0.163$\pm$0.142 & 0.138 & 2.6 & 0.02 \\
+1D-CNN & class\_weight & 0.982 & 0.106 & 0.348 & 0.150$\pm$0.033 & 0.107 & 27.2 & 0.01 \\
+1D-CNN & none & 0.982 & 0.106 & 0.348 & 0.150$\pm$0.033 & 0.107 & 27.6 & 0.01 \\
+MLP & class\_weight & 0.993 & 0.221 & 0.126 & 0.146$\pm$0.088 & 0.200 & 3.6 & 0.00 \\
+MLP & none & 0.993 & 0.221 & 0.126 & 0.146$\pm$0.088 & 0.200 & 3.7 & 0.00 \\
+DecTree & class\_weight & 0.961 & 0.146 & 0.489 & 0.119$\pm$0.045 & 0.054 & 0.0 & 0.00 \\
+SVM-RBF & class\_weight & 0.975 & 0.062 & 0.329 & 0.100$\pm$0.022 & 0.076 & 8.3 & 0.12 \\
+LogReg & class\_weight & 0.966 & 0.036 & 0.291 & 0.064$\pm$0.011 & 0.027 & 0.0 & 0.00 \\
+SVM-lin & class\_weight & 0.966 & 0.029 & 0.220 & 0.052$\pm$0.025 & 0.026 & 34.5 & 0.11 \\
+LogReg & none & 0.969 & 0.020 & 0.204 & 0.036$\pm$0.032 & 0.022 & 0.0 & 0.00 \\
+SVM-lin & none & 0.996 & 0.000 & 0.000 & 0.000$\pm$0.000 & 0.004 & 0.3 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{Results}
+
+On the real CERT r4.2 sample, the best mean F1 is XGBoost with strategy \emph{none}: $0.515\pm0.172$ (PR-AUC $0.567$, precision $0.697$, recall $0.417$). Random forest with \emph{none} is second ($0.376\pm0.083$, PR-AUC $0.358$), and the decision tree with \emph{none} is third ($0.218\pm0.087$). VQC-CZ reaches $0.111\pm0.036$ with \emph{none} and $0.038\pm0.044$ with \emph{class weight}, and VQC-CX reaches $0.095\pm0.165$ with \emph{none} and $0.115\pm0.056$ with \emph{class weight}. QSVM-CZ reaches $0.063\pm0.016$ (PR-AUC $0.048$) with recall $0.563$ and precision $0.033$ at the fixed $0.5$ threshold. The best PR-AUC is also XGBoost ($0.567$), followed by random forest ($0.358$). No quantum model is close to the tree ensembles on this data.
+
+Accuracy is not informative here. It is at least $0.98$ for almost every row because only $0.41\%$ of the user-days are malicious; for example, XGBoost has accuracy $0.997$ with recall $0.417$, and QSVM has accuracy $0.929$ with recall $0.563$. F1 and PR-AUC therefore carry the comparison. The gap between VQC-CZ and XGBoost is $0.404$ F1 and $0.480$ PR-AUC. VQC-CZ has a higher mean F1 than VQC-CX with \emph{none} ($0.111$ versus $0.095$), but the CX ablation is slightly ahead with \emph{class weight} ($0.115$ versus $0.038$); neither difference is stable, because each is within one seed standard deviation. Fit time is $180$~s for VQC-CZ on the CPU simulator, $12.9$~s for QSVM-CZ, and $0.2$~s for XGBoost; VQC inference is $0.02$~ms per row. Fig.~\ref{fig:comparison} shows the same comparison graphically.
+
+\begin{figure*}[!t]
+\centering
+\includegraphics[width=\textwidth]{results/fig_qml_comparison.pdf}
+\caption{Comparison graphs on the real CMU CERT r4.2 benchmark. (a) Best test F1 per model family; bars use the best strategy, error bars show one standard deviation over three seeds, and quantum models are coloured. (b) Precision, recall, and F1 for the quantum variants and the three best classical families. (c) Test F1 against fit time on a log scale; QSVM-CZ uses 4,500 training rows. The full strategy comparison appears in Table~\ref{tab:main}.}
+\label{fig:comparison}
+\end{figure*}
+
+\subsection{Discussion, Advantages, and Limitations}
+
+Four findings follow. First, on real CERT r4.2 the classical tree ensembles lead. XGBoost has the highest mean F1 ($0.515$) and PR-AUC ($0.567$) with about $300$ boosted trees, while VQC-CZ reaches $0.111$ and $0.086$ with $865$ trainable parameters. A compact quantum circuit therefore does not beat boosted trees on this tabular, heavily imbalanced task at $30{,}000$ rows. Second, the CZ ring does not give a stable gain over CX on real data. VQC-CZ is higher with \emph{none} ($0.111$ versus $0.095$) and lower with \emph{class weight} ($0.038$ versus $0.115$); both gaps are within one standard deviation, and the PR-AUC values differ by about $0.01$. The synthetic result where CZ was clearly ahead does not transfer to this dataset. Third, accuracy is misleading at a $0.41\%$ positive rate: most models reach $0.99$ accuracy while missing more than half of the malicious days. The reported F1, precision, recall, and PR-AUC are the honest scores. Fourth, validation thresholding avoids test leakage and adapts to each seed, but each test split has only about $18$ malicious rows, so one or two errors move F1 by more than $0.05$. The wide standard deviations in Table~\ref{tab:main} reflect that small positive count, not only model variance.
+
+The design keeps four practical advantages. CZ is the only two-qubit gate, so the circuit matches devices with a native CZ interaction and needs no Hadamard decomposition of CX~\cite{egorova2025native,krizan2025swap}. The state is exact and small enough for a laptop simulator ($2^8=256$ amplitudes). The validation-selected threshold and checkpoint keep the test rows untouched. Finally, a denied request can enter the QKD alert channel of the companion section~\cite{bennett1984quantum}. Related quantum studies also report simulated cyber-attack detection~\cite{khan2026qedl,moll2025case}, and quantum model evaluation needs care~\cite{gilfuster2024rethinking,abbas2021power}.
+
+Five limitations define the scope. The study uses one release (r4.2) with $70$ insider windows; other releases have different class rates. The label is a user-day inside an answer window, so days between two malicious events count as malicious. Only three seeds are used, and the positive class is very rare, which makes the scores noisy. The circuit is simulated with eight qubits on a CPU; no hardware or noise model is used. VQC training costs about $180$~s per run, against $0.2$~s for XGBoost, and QSVM uses a fixed $0.5$ threshold instead of a tuned one. A larger positive set, user-grouped splits, more seeds, and hardware runs are the next steps.
+
+\section{Conclusion}
+
+An eight-qubit variational quantum classifier with a two-block CZ ring and a 32-16 classical readout ($865$ trainable parameters) was formulated, trained, and compared with eleven other model families on $30{,}000$ real CMU CERT r4.2 user-days, of which $0.41\%$ are malicious. The best mean F1 belongs to XGBoost ($0.515\pm0.172$, PR-AUC $0.567$). VQC-CZ reaches $0.111\pm0.036$ (PR-AUC $0.086$) with the unweighted loss and $0.038\pm0.044$ with class weighting; VQC-CX reaches $0.095$ and $0.115$; QSVM-CZ reaches $0.063\pm0.016$. The CZ ring did not give a stable advantage over CX, and no quantum model beat the tree ensembles at this scale and class rate. The CZ-only circuit remains compact and hardware-mappable, but these real-data results do not show a quantum advantage for malicious user-day prediction. More positive samples, grouped splits, and hardware evaluation are needed before such a claim can be made.
+
+\begin{thebibliography}{22}
+\bibitem{gupta2023qmmup}
+R. Gupta, D. Saxena, I. Gupta, A. Makkar, and A. K. Singh, ``Quantum machine learning driven malicious user prediction for cloud network communications,'' \emph{IEEE Netw. Lett.}, 2023, doi: 10.1109/LNET.2022.3200724.
+
+\bibitem{egorova2025native}
+E. Yu. Egorova \emph{et al.}, ``Three-mode tunable coupler for superconducting two-qubit gates,'' \emph{Phys. Rev. Appl.}, vol. 23, no. 6, p. 064056, 2025, doi: 10.1103/2h4m-mg2p.
+
+\bibitem{krizan2025swap}
+C. Kri\v{z}an \emph{et al.}, ``Quantum SWAP gate realized with CZ and iSWAP gates in a superconducting architecture,'' \emph{New J. Phys.}, vol. 27, no. 7, p. 074507, 2025, doi: 10.1088/1367-2630/adeba7.
+
+\bibitem{nielsen2010quantum}
+M. A. Nielsen and I. L. Chuang, \emph{Quantum Computation and Quantum Information}, 10th ed. Cambridge, U.K.: Cambridge Univ. Press, 2010.
+
+\bibitem{biamonte2017quantum}
+J. Biamonte, P. Wittek, N. Pancotti, P. Rebentrost, N. Wiebe, and S. Lloyd, ``Quantum machine learning,'' \emph{Nature}, vol. 549, pp. 195--202, 2017, doi: 10.1038/nature23474.
+
+\bibitem{cerezo2021variational}
+M. Cerezo \emph{et al.}, ``Variational quantum algorithms,'' \emph{Nat. Rev. Phys.}, vol. 3, pp. 625--644, 2021, doi: 10.1038/s42254-021-00348-9.
+
+\bibitem{mitarai2018quantum}
+K. Mitarai, M. Negoro, M. Kitagawa, and K. Fujii, ``Quantum circuit learning,'' \emph{Phys. Rev. A}, vol. 98, no. 3, p. 032309, 2018, doi: 10.1103/PhysRevA.98.032309.
+
+\bibitem{bennett1984quantum}
+C. H. Bennett and G. Brassard, ``Quantum cryptography: Public key distribution and coin tossing,'' in \emph{Proc. IEEE Int. Conf. Comput., Syst. Signal Process.}, Bangalore, India, 1984, pp. 175--179.
+
+\bibitem{perez2020data}
+A. P\'erez-Salinas, A. Cervera-Lierta, E. Gil-Fuster, and J. I. Latorre, ``Data re-uploading for a universal quantum classifier,'' \emph{Quantum}, vol. 4, p. 226, 2020, doi: 10.22331/q-2020-02-06-226.
+
+\bibitem{kingma2015adam}
+D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, San Diego, CA, USA, 2015.
+
+\bibitem{havlicek2019supervised}
+V. Havl\'i\v{c}ek \emph{et al.}, ``Supervised learning with quantum-enhanced feature spaces,'' \emph{Nature}, vol. 567, pp. 209--212, 2019, doi: 10.1038/s41586-019-0980-2.
+
+\bibitem{schuld2019quantum}
+M. Schuld and N. Killoran, ``Quantum machine learning in feature Hilbert spaces,'' \emph{Phys. Rev. Lett.}, vol. 122, no. 4, p. 040504, 2019, doi: 10.1103/PhysRevLett.122.040504.
+
+\bibitem{adhikari2024local}
+B. Adhikari and A. Jha, ``Local Hamiltonian decomposition and classical simulation of parametrized quantum circuits,'' arXiv:2401.13156, 2024, doi: 10.48550/arXiv.2401.13156.
+
+\bibitem{cerrudo2026benchmarking}
+J. Cerrudo-Herrera, D. Talav\'an-Vega, P. Rodr\'iguez-Oliver, A. Ziabat-Ziabat, and J. A. Rico-Gallego, ``Benchmarking quantum computing statevector simulators on high-performance computing,'' \emph{Simulation}, vol. 102, no. 7, pp. 493--507, 2026, doi: 10.1177/00375497261438515.
+
+\bibitem{cert}
+Software Engineering Institute, Carnegie Mellon Univ., ``Insider Threat Test Dataset (CERT r4.2),'' 2021. [Online]. Available: \url{https://resources.sei.cmu.edu/library/asset-view.cfm?assetid=508099}
+
+\bibitem{pedregosa2011scikit}
+F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python,'' \emph{J. Mach. Learn. Res.}, vol. 12, pp. 2825--2830, 2011.
+
+\bibitem{chen2016xgboost}
+T. Chen and C. Guestrin, ``XGBoost: A scalable tree boosting system,'' in \emph{Proc. 22nd ACM SIGKDD Int. Conf. Knowl. Discovery Data Mining}, San Francisco, CA, USA, 2016, pp. 785--794, doi: 10.1145/2939672.2939785.
+
+\bibitem{breiman2001random}
+L. Breiman, ``Random forests,'' \emph{Mach. Learn.}, vol. 45, pp. 5--32, 2001, doi: 10.1023/A:1010933404324.
+
+\bibitem{khan2026qedl}
+N. A. Khan and F. K. Alarfaj, ``Quantum computing-enhanced deep learning for real-time detection and mitigation of cyberattack patterns,'' \emph{Sci. Rep.}, 2026, doi: 10.1038/s41598-026-69319-3.
+
+\bibitem{moll2025case}
+M. Moll and L. Kunczik, ``A case study for cyber-attack detection using quantum variational circuits,'' \emph{Quantum Mach. Intell.}, vol. 7, p. 53, 2025, doi: 10.1007/s42484-025-00277-1.
+
+\bibitem{gilfuster2024rethinking}
+E. Gil-Fuster, J. Eisert, and C. Bravo-Prieto, ``Understanding quantum machine learning also requires rethinking generalization,'' \emph{Nat. Commun.}, vol. 15, p. 2277, 2024, doi: 10.1038/s41467-024-45882-z.
+
+\bibitem{abbas2021power}
+A. Abbas \emph{et al.}, ``The power of quantum neural networks,'' \emph{Nat. Comput. Sci.}, vol. 1, pp. 403--409, 2021, doi: 10.1038/s43588-021-00084-1.
+
+\end{thebibliography}
+
+\end{document}

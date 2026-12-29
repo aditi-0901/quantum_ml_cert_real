@@ -1,0 +1,12 @@
+{
+  "source_file": "/Users/aditigarg/.freebuff/worktrees/9bdb7268/c28ba3be56ebebe035ff1b25c2355e26d2589810548ee77c/cert_real/data_cache/userdays_r4.2.csv",
+  "full_user_days": 330452,
+  "full_users": 1000,
+  "full_malicious_days": 1364,
+  "full_class_rate": 0.0041276796630070325,
+  "sample_rows": 30000,
+  "sample_malicious": 124,
+  "sample_class_rate": 0.0041333333333333335,
+  "sample_users": 1000,
+  "sample_seed": 7
+}
